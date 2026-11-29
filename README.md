@@ -1,28 +1,127 @@
-# AI Image Detector
+# AI-Generated Image Detector — Spatial/Frequency Fusion
 
-A research prototype for classifying images as real or AI-generated using a spatial CNN branch, a frequency-domain CNN branch, and a fusion classifier.
+> **Project status:** This repository contains the implemented Tiny-GenImage experiment. It is **not** a completed implementation of the full CoFAD/GenImage proposal. See **Changes from the proposal** below. Do not interpret the results as unseen-generator generalization.
 
-## Project structure
+## Problem and implemented method
 
-- `app.py` — FastAPI inference API
-- `models/` — spatial, frequency, and fusion model definitions
-- `training/` — model training scripts
-- `evaluation/` — evaluation and analysis scripts
-- `frontend/` — React + Vite user interface
-- `results/` — evaluation metrics and plots
+Binary image classification (REAL vs AI-generated/FAKE) using two feature branches:
 
-## Important limitations
+- **Spatial:** ImageNet-pretrained ResNet-50 with its final classification layer removed (2,048 features).
+- **Frequency:** RGB-to-grayscale conversion, 2-D FFT, centered spectrum, log-magnitude map, and a CNN producing 256 features.
+- **Fusion:** concatenate 2,304 features; MLP 2,304 → 512 → 128 → 2 classes.
 
-The reported test accuracy is 82% on the project's same-generator-family test split. This does not establish performance on unseen image generators or real-world images. Confidence scores are not calibrated, and out-of-distribution examples may be misclassified. Treat this as an experimental detector, not proof of image authenticity.
+The inference application uses FastAPI and a React/Vite frontend. Uploads accepted by the API: JPEG, PNG and WEBP, up to 10 MB.
+
+## Dataset and subset
+
+Dataset: [TheKernel01/Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage).
+
+Recorded subset: 1,400 images total, balanced by class:
+- Train: 500 REAL + 500 FAKE (1,000)
+- Validation: 100 REAL + 100 FAKE (200)
+- Test: 100 REAL + 100 FAKE (200)
+
+Fake-generator families listed in the project metadata: ADM, BigGAN, GLIDE, Midjourney, SD15, VQDM and Wukong. The test split is **not generator-held-out**; those generator families also occur in training. It therefore does not test transfer to unseen generators.
+
+## Recorded results
+
+The main comparison recorded in `results/fusion_model_comparison.csv`:
+
+| Model | Accuracy | FAKE precision | FAKE recall | FAKE F1 | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| Original Fusion | 81.00% | 81.00% | 81.00% | 81.00% | 0.9171 |
+| Improved Fusion | 82.00% | 79.63% | 86.00% | 82.69% | 0.9267 |
+
+Improved model confusion matrix (rows actual REAL/FAKE; columns predicted REAL/FAKE): `[[78, 22], [14, 86]]`.
+
+**Metric audit required:** `results/final_test_metrics.csv` contains a separate 81% History Fusion record; `results/fusion_checkpoint_comparison.csv` contains yet another checkpoint comparison. Do not combine these independent runs. The 82% headline above is the later comparison in `fusion_model_comparison.csv`; before final submission, regenerate/verify the exact main table from the matching evaluation outputs and commit the associated logs.
+
+### Ablation evidence
+
+`results/ablation_study.md` records validation accuracy:
+- ResNet-50 only: 71.50%
+- Frequency CNN only: 69.00%
+- Fusion: 80.50%
+
+This is recorded ablation evidence, but the original branch-only run logs/checkpoints are not included to independently reproduce it. The note also contains an earlier fusion test run (79.50%, ROC-AUC 0.8559), which is a different run and must not be merged with the 82% result.
 
 ## Setup
 
-See the backend and frontend READMEs for setup instructions. Install backend dependencies with `pip install -r requirements.txt`; install frontend dependencies from `frontend/` with `npm install`.
+Python and PyTorch versions must be compatible with the machine. The original development environment used Python 3.13 on macOS with Apple Silicon MPS.
 
-## Model weights and dataset
+```bash
+python3 -m venv venv
+source venv/bin/activate
+python3 -m pip install --upgrade pip
+python3 -m pip install -r requirements.txt
+```
 
-Large model checkpoints and the dataset are intentionally not included in this repository. Follow the project scripts/documentation to obtain the dataset and place trained weights in the expected `checkpoints/` directory.
+Frontend:
 
-## Research and submission notes
+```bash
+cd frontend
+npm install
+cd ..
+```
 
-See `SUBMISSION_GAPS.md` for items that should be completed before formal submission, including author/team details, contribution statements, AI-use declaration, and bibliography verification.
+Dataset preparation and training (dataset/checkpoints are not committed):
+
+```bash
+python3 download_dataset.py
+python3 verify_dataset.py
+python3 preprocess_dataset.py
+python3 -m training.train_fusion_generalized
+python3 -m evaluation.compare_fusion_checkpoints
+```
+
+The training script writes `checkpoints/fusion_generalized_model.pth`. The evaluation comparison may also require the original checkpoint generated by the corresponding earlier training run. The full data/training/evaluation pipeline is invoked with:
+
+```bash
+bash run_all.sh
+```
+
+**Reproduction caveat:** the current training source does not fix and print all Python, NumPy and PyTorch random seeds. Exact reproduction is not guaranteed. The saved CSV/figures are recorded outputs, not proof that a fresh checkout reproduces the same numbers. Do not claim the professor's seed requirement has been met until a seeded rerun is committed.
+
+## Run the application
+
+A locally available `checkpoints/fusion_generalized_model.pth` is required:
+
+```bash
+python3 app.py
+```
+
+API: `http://127.0.0.1:8000`; health: `/health`; interactive docs: `/docs`.
+
+In another terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+## Results included
+
+The `results/` folder contains recorded CSV tables, training histories, confusion-matrix plots, accuracy/loss plots, FFT comparison and the ablation note. Dataset images and model checkpoints are intentionally excluded from Git; use the dataset link above and add a legitimate checkpoint download link here if course policy and hosting permit.
+
+## Changes from the 18 October proposal
+
+The proposal described a substantially broader GenImage/CoFAD study: four generator subsets (BigGAN, ADM, Stable Diffusion v1.4, Midjourney V5), multiple detector baselines (including CNNSpot, Spec, F3Net and UnivFD), as-shipped and format-matched protocols, JPEG-quality sweeps, cross-generator matrices, frequency interventions, and a CoFAD component ablation. Those experiments are **not present in this implementation**.
+
+What was actually implemented here is a smaller Tiny-GenImage spatial/frequency fusion prototype with a ResNet-50 branch, FFT-CNN branch, fusion head, training/evaluation scripts, and a web inference demo. Consequently, the proposal's gates for the full cross-generator/compression study must not be marked as passed based on this repository. Record the actual gates passed/dropped and the reasons in the report; do not rewrite the original hypothesis to fit the available results.
+
+## Failure analysis and limitations
+
+- Test confusion matrix has 22 REAL→FAKE false positives and 14 FAKE→REAL false negatives.
+- Informal external examples from generators not represented in training have been misclassified as REAL; these are not a controlled external benchmark.
+- Same generator families occur in train and test.
+- Softmax scores are not calibrated probabilities.
+- Dataset size is small and results may shift with generator, content, resizing and compression.
+- Reproducibility is incomplete until fixed seeds and complete run logs are added.
+
+## Reused components, credits and declarations
+
+- ResNet-50 architecture and ImageNet weights: torchvision / PyTorch model implementation and the original ResNet paper (He et al., CVPR 2016). Cite the exact pretrained weight source/version used.
+- Dataset: TheKernel01/Tiny-GenImage (Hugging Face); comply with its license/terms.
+- Cite every paper, public repository, pretrained checkpoint and code component reused in the final report. The team must verify full bibliographic details.
+- **Team contribution statement:** replace with the real, agreed contribution of each member before submission. No individual contributions are invented here.
+- **AI-use declaration:** disclose all AI assistance accurately and follow the course declaration/signature requirements. The team must review and sign the final declaration.
