@@ -1,64 +1,27 @@
-# UCS532 Project — AI-Generated Image Detection
+# UCS532 P40 — AI-Generated Image Detection
 
-> **Scope notice:** This repository contains the implemented Tiny-GenImage spatial–frequency fusion prototype. It is not a completed implementation of the broader CoFAD/GenImage proposal. See [CHANGES_FROM_PROPOSAL.md](CHANGES_FROM_PROPOSAL.md). Do not claim held-out-generator robustness.
+**Team roll numbers:** 1024030127 and 1024030517
 
-## Problem
-Binary classification of images as REAL or AI-generated (FAKE).
+## Implemented scope
+This project contains a Tiny-GenImage binary classifier using a spatial ResNet-50 branch, an FFT-frequency CNN branch, a fusion classifier, a FastAPI inference backend and a React/Vite interface. It is **not** a completed implementation of the broader CoFAD/GenImage proposal. See [CHANGES_FROM_PROPOSAL.md](CHANGES_FROM_PROPOSAL.md).
 
-## Dataset
-Hugging Face: https://huggingface.co/datasets/TheKernel01/Tiny-GenImage
+## Dataset and evaluation
+Dataset: [TheKernel01/Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage). Recorded subset: 1,400 images (1,000 train, 200 validation, 200 test), balanced real/fake. Fake families: ADM, BigGAN, GLIDE, Midjourney, SD15, VQDM and Wukong. Generator families in the test split also occur in training; this is **not** a generator-held-out evaluation.
 
-Recorded subset: 1,400 images — train 1,000 (500 real, 500 fake), validation 200 (100/100), test 200 (100/100). Fake families: ADM, BigGAN, GLIDE, Midjourney, SD15, VQDM and Wukong. Test includes generator families also represented in training; it is **not** generator-held-out.
+## Recorded main results
+The improved fusion checkpoint is recorded at 82.00% accuracy, 79.63% FAKE precision, 86.00% FAKE recall, 82.69% FAKE F1 and 0.9267 ROC-AUC on the 200-image test split. Confusion matrix (actual rows REAL/FAKE; predicted columns REAL/FAKE): `[[78,22],[14,86]]`. Original fusion: 81.00% accuracy, 81.00% precision/recall/F1 and 0.9171 ROC-AUC. Distinct CSV runs must not be combined. The separate ablation note lacks detailed branch-level logs/checkpoint hashes.
 
-## Method implemented
-- Spatial stream: ImageNet-pretrained ResNet-50, 2,048 features.
-- Frequency stream: grayscale → 2-D FFT → centred log-magnitude spectrum → CNN, 256 features.
-- Fusion: concatenate 2,304 features; MLP classifier.
-- Application: FastAPI backend and React/Vite upload frontend.
-
-## Recorded results
-The checkpoint comparison reports 82.00% accuracy, 79.63% FAKE precision, 86.00% FAKE recall, 82.69% FAKE F1 and 0.9267 ROC-AUC on the 200-image test split. Confusion matrix (actual rows REAL, FAKE; predicted columns REAL, FAKE): `[[78,22],[14,86]]`.
-
-A separate earlier ablation note reports validation accuracy of 71.50% (ResNet-50), 69.00% (Frequency CNN), and 80.50% (Fusion). These are validation results, not test results. Earlier fusion test figures in that note refer to a distinct run and must not be mixed with the improved checkpoint comparison.
-
-## Hardware and runtime
-Recorded development environment: macOS on Apple Silicon, Python 3.13, PyTorch with MPS acceleration. Runtime varies by hardware, package builds, data download and training. Original logs do not provide a reliable wall-clock runtime or full hardware specification; do not invent one.
-
-## Setup
+## Install and run
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install --upgrade pip
 python3 -m pip install -r requirements.txt
-```
-
-## Reproduce training and evaluation
-```bash
 bash run_all.sh
 ```
-Downloads Tiny-GenImage, verifies and preprocesses it, trains the improved fusion model, then evaluates it. Requires internet access and compatible PyTorch/torchvision packages; it may take substantial time and disk space. Saved CSVs/figures are historical outputs, not proof that a fresh run reproduces identical metrics. The historical generalized training script did not use a complete fixed-seed protocol, so exact reproduction is not guaranteed.
+The pipeline requires internet, disk space and compatible PyTorch/torchvision wheels. A fresh-clone end-to-end run has not been verified. Historical training does not fully control all random seeds, so exact reproduction is not established. To launch the app after a compatible local checkpoint exists: `python3 app.py`; in another terminal: `cd frontend && npm install && npm run dev`.
 
-## Run the web app
-After training creates the local checkpoint:
-```bash
-python3 app.py
-```
-In another terminal:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Backend: `http://127.0.0.1:8000`; API docs: `http://127.0.0.1:8000/docs`.
+## Limitations and honest status
+Small dataset; generator families shared across splits; no controlled unseen-generator benchmark; softmax scores uncalibrated; informal external checks included failures; full proposed GenImage/CoFAD gates not completed. The dataset and trained checkpoint are not included. The team's actual reasons for narrowing the proposal and the full reference/credit audit are not established in the available records. The public repository has not yet been verified to contain every file from the submission ZIP.
 
-## Results and limitations
-See `results/` for recorded CSVs, histories and figures. Softmax outputs are not calibrated probabilities. Informal external examples included false negatives; no controlled external benchmark is claimed. Small data, shared generator families across splits and distribution shift limit conclusions.
-
-## Reused work and credits
-Dataset: TheKernel01/Tiny-GenImage. Spatial backbone: torchvision ResNet-50 with ImageNet pretrained weights. Frameworks include PyTorch, torchvision, FastAPI, React, Vite, scikit-learn, NumPy, pandas, Pillow and Matplotlib. Cite any additional baseline code/checkpoints actually reused. Relevant papers are listed in the report; verify full bibliographic details.
-
-## Team contributions
-**Must be completed by the team before submission.** Enter each member's actual work; do not invent contributions.
-
-## AI assistance declaration
-**Must be confirmed and signed by the team.** State actual use of AI tools according to course policy. Do not copy a declaration that is not true.
+AI assistance was used for explanations, debugging/code assistance, and drafting/editing documentation and presentation content. The team must review and verify all submitted material and follow any course-required declaration process. The contribution/signature appendix is omitted from the report at the team's request.
